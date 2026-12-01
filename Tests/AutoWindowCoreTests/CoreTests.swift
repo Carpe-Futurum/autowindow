@@ -240,6 +240,7 @@ private let area = CGRect(x: 0, y: 25, width: 1500, height: 900)
     #expect(WindowSnap.frame(.bottomRight, window: w, in: area) == CGRect(x: 750, y: 475, width: 750, height: 450))
     #expect(WindowSnap.frame(.rightThird, window: w, in: area) == CGRect(x: 1000, y: 25, width: 500, height: 900))
     #expect(WindowSnap.frame(.centerTwoThirds, window: w, in: area) == CGRect(x: 250, y: 25, width: 1000, height: 900))
+    #expect(WindowSnap.frame(.middleTwoThirds, window: w, in: area) == CGRect(x: 0, y: 175, width: 1500, height: 600))
     #expect(WindowSnap.frame(.center, window: w, in: area) == CGRect(x: 600, y: 375, width: 300, height: 200))
     #expect(WindowSnap.frame(.restore, window: w, in: area) == nil)
 }

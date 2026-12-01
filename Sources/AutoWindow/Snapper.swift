@@ -101,6 +101,7 @@ enum Snapper {
         case .leftTwoThirds: (kVK_ANSI_E, "e", false)
         case .centerTwoThirds: (kVK_ANSI_R, "r", false)
         case .rightTwoThirds: (kVK_ANSI_T, "t", false)
+        case .middleTwoThirds: (kVK_ANSI_R, "r", true)
         case .nextDisplay: (kVK_RightArrow, .rightArrow, true)
         case .previousDisplay: (kVK_LeftArrow, .leftArrow, true)
         case .maximize: (kVK_Return, .return, false)

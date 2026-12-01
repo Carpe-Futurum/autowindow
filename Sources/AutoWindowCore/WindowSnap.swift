@@ -6,6 +6,8 @@ public enum SnapAction: String, CaseIterable, Sendable {
     case topLeft, topRight, bottomLeft, bottomRight
     case leftThird, centerThird, rightThird
     case leftTwoThirds, centerTwoThirds, rightTwoThirds
+    /// For portrait screens: full width, two thirds of the height, centred.
+    case middleTwoThirds
     case nextDisplay, previousDisplay
     case maximize, center, restore
 
@@ -25,6 +27,7 @@ public enum SnapAction: String, CaseIterable, Sendable {
         case .leftTwoThirds: "Left Two Thirds"
         case .centerTwoThirds: "Center Two Thirds"
         case .rightTwoThirds: "Right Two Thirds"
+        case .middleTwoThirds: "Middle Two Thirds"
         case .nextDisplay: "Next Display"
         case .previousDisplay: "Previous Display"
         case .maximize: "Maximize"
@@ -58,6 +61,7 @@ public enum WindowSnap {
         case .leftTwoThirds: return part(0, 0, 2 * third, 1)
         case .centerTwoThirds: return part(third / 2, 0, 2 * third, 1)
         case .rightTwoThirds: return part(third, 0, 2 * third, 1)
+        case .middleTwoThirds: return part(0, third / 2, 1, 2 * third)
         case .maximize: return a.integral
         case .center:
             let w = min(window.width, a.width), h = min(window.height, a.height)
