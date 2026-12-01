@@ -91,7 +91,6 @@ You can use any of the three without the others.
   previousDisplay, maximize, center, restore). Quit Magnet first: both apps answer the same keys.
 
   Or rest the pointer on a window's green button: the same list replaces macOS's own short menu there, and a click snaps that window.
-  Middle Two Thirds shows there only when the window is on a portrait screen.
   Turn it off under **Snap Front Window → Show This List on the Green Button**. Next and Previous Display go by
   where the monitors sit on your desk, left to right.
 
@@ -227,7 +226,7 @@ in place of macOS's own menu there; a click on a row snaps that window.
 | Top Left / Top Right / Bottom Left / Bottom Right | ⌃⌥U ⌃⌥I ⌃⌥J ⌃⌥K | A quarter |
 | Left / Center / Right Third | ⌃⌥D ⌃⌥F ⌃⌥G | A third |
 | Left / Center / Right Two Thirds | ⌃⌥E ⌃⌥R ⌃⌥T | Two thirds |
-| Middle Two Thirds | ⌃⌥⌘R | Full width, two thirds of the height, centred: for a portrait screen. On the green button only on a portrait screen |
+| Middle Two Thirds | ⌃⌥⌘R | Full width, two thirds of the height, centred: for a portrait screen |
 | Next / Previous Display | ⌃⌥⌘→ ⌃⌥⌘← | The same part of the next monitor, going left to right as they sit on your desk |
 | Maximize / Center | ⌃⌥↩ ⌃⌥C | Fill the screen (not full screen) / center at its current size |
 | Restore | ⌃⌥⌫ | Back to where it was before you first snapped it |
