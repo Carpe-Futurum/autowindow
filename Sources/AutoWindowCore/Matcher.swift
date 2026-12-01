@@ -15,7 +15,9 @@ public struct LiveWindowInfo: Hashable, Sendable {
 
 public enum Matcher {
     /// Pairs saved records with live windows of the same app.
-    /// Pass 0: same window ID (the app hasn't restarted). Pass 1: exact title. Pass 2: leftovers by capture order.
+    /// Pass 0: same window ID (the app hasn't restarted). Pass 1: exact title. Pass 2: same title ending
+    /// (Chrome ends every title with its profile, "… - Google Chrome – ian (aimable.ai)"; editors with the
+    /// project). Pass 3: leftovers by capture order.
     /// Returns (index into `live`, record) pairs.
     public static func match(records: [WindowRecord], live: [LiveWindowInfo]) -> [(Int, WindowRecord)] {
         var result: [(Int, WindowRecord)] = []
@@ -39,10 +41,36 @@ public enum Matcher {
                     pendingRecords.removeAll { $0 == record }
                 }
             }
+            // Longest shared ending first, so each window goes to the profile (or project) it was saved with.
+            // Windows that share only a short ending ("…)") aren't related; they're left to capture order.
+            var pairs: [(record: WindowRecord, live: Int, length: Int)] = []
+            for record in pendingRecords where !record.title.isEmpty {
+                for liveIdx in pendingLive {
+                    let length = sharedEnding(record.title, live[liveIdx].title)
+                    if length >= minimumSharedEnding { pairs.append((record, liveIdx, length)) }
+                }
+            }
+            pairs.sort { a, b in
+                if a.length != b.length { return a.length > b.length }
+                if a.record.index != b.record.index { return a.record.index < b.record.index }
+                return live[a.live].index < live[b.live].index
+            }
+            for pair in pairs {
+                guard let r = pendingRecords.firstIndex(of: pair.record), let l = pendingLive.firstIndex(of: pair.live) else { continue }
+                result.append((pendingLive.remove(at: l), pendingRecords.remove(at: r)))
+            }
             for (liveIdx, record) in zip(pendingLive, pendingRecords) {
                 result.append((liveIdx, record))
             }
         }
         return result
+    }
+
+    /// Shortest title ending that counts as a match: longer than " - Google Chrome" alone.
+    static let minimumSharedEnding = 20
+
+    /// Number of characters two titles share at their end.
+    static func sharedEnding(_ a: String, _ b: String) -> Int {
+        zip(a.reversed(), b.reversed()).prefix { $0 == $1 }.count
     }
 }

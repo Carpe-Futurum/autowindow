@@ -251,3 +251,32 @@ private let area = CGRect(x: 0, y: 25, width: 1500, height: 900)
     #expect(WindowSnap.move(half, from: area, to: other) == CGRect(x: 1500, y: 0, width: 1500, height: 1800))
     #expect(WindowSnap.areaIndex(for: CGRect(x: 1600, y: 10, width: 100, height: 100), in: [area, other]) == 1)
 }
+
+@Test func chromeWindowsMatchTheirProfileAfterARestart() {
+    func rec(_ title: String, _ i: Int) -> WindowRecord {
+        WindowRecord(bundleID: "com.google.Chrome", appName: "Chrome", title: title, index: i, displayUUID: "A",
+                     relativeFrame: .zero, windowID: UInt32(100 + i))
+    }
+    // Saved before Chrome restarted (old window IDs), pages changed since, and the window order flipped.
+    let records = [
+        rec("Inbox - ian@zein.nl - Mail - Google Chrome – Ian (zein.nl)", 0),
+        rec("Inbox - ian.zein@aimable.ai - Mail - Google Chrome – ian (aimable.ai)", 1),
+    ]
+    let live = [
+        LiveWindowInfo(bundleID: "com.google.Chrome", title: "Calendar - Week of 30 November - Google Chrome – ian (aimable.ai)", index: 0, windowID: 7),
+        LiveWindowInfo(bundleID: "com.google.Chrome", title: "Re: dinner - ian@zein.nl - Mail - Google Chrome – Ian (zein.nl)", index: 1, windowID: 8),
+    ]
+    let pairs = Dictionary(uniqueKeysWithValues: Matcher.match(records: records, live: live).map { ($0.0, $0.1.index) })
+    #expect(pairs == [0: 1, 1: 0])
+}
+
+@Test func aShortSharedEndingFallsBackToOrder() {
+    func rec(_ title: String, _ i: Int) -> WindowRecord {
+        WindowRecord(bundleID: "app", appName: "App", title: title, index: i, displayUUID: "A", relativeFrame: .zero)
+    }
+    let records = [rec("Report (draft)", 0), rec("Notes (old)", 1)]
+    let live = [LiveWindowInfo(bundleID: "app", title: "Budget (final)", index: 0),
+                LiveWindowInfo(bundleID: "app", title: "Plan (v2)", index: 1)]
+    let pairs = Dictionary(uniqueKeysWithValues: Matcher.match(records: records, live: live).map { ($0.0, $0.1.index) })
+    #expect(pairs == [0: 0, 1: 1])
+}

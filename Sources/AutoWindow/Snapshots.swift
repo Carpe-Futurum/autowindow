@@ -276,14 +276,9 @@ enum SpaceMover {
 
     /// Presses the mouse on the window's top strip and nudges it. Returns where the pointer is and its offset
     /// from the window's corner once the window is following; nil if no spot worked.
-    ///
-    /// Only the top few points are tried: in standard title bars, toolbars and tab strips that strip is empty,
-    /// so a press that fails to start a drag lands on nothing. (Lower down are buttons and tabs, where a
-    /// failed attempt would be a click on one of them.)
     private static func takeHold(of window: AXWindow, id: CGWindowID, frame: CGRect) async -> (point: CGPoint, offset: CGPoint)? {
         let nudge = CGPoint(x: 14, y: 10)
-        for fraction in [0.5, 0.3, 0.7] {
-            let press = CGPoint(x: frame.minX + frame.width * fraction, y: frame.minY + 6)
+        for press in grabSpots(in: window, frame: frame) {
             // If raising the window didn't work (a sheet, a floating panel, a slow app), something else is there.
             guard topWindow(at: press) == id else { continue }
             post(.mouseMoved, at: press)
@@ -304,6 +299,45 @@ enum SpaceMover {
         }
         return nil
     }
+
+    /// Up to three spots in the window's top strip to press for a drag, at least 24 points apart (two presses
+    /// close together would be a double-click, which zooms the window).
+    ///
+    /// Not every empty-looking spot drags: in Chrome, the toolbar right next to its buttons does nothing, and
+    /// with vertical tabs the middle of the top strip is all toolbar. So each spot is checked with Accessibility:
+    /// the point and a few around it must be plain background (title bar, toolbar, group), never a control,
+    /// where a failed drag would be a click.
+    private static func grabSpots(in window: AXWindow, frame: CGRect) -> [CGPoint] {
+        let app = AXUIElementCreateApplication(window.app.processIdentifier)
+        AXUIElementSetMessagingTimeout(app, 0.25)
+        func isBackground(_ p: CGPoint) -> Bool {
+            var element: AXUIElement?
+            guard AXUIElementCopyElementAtPosition(app, Float(p.x), Float(p.y), &element) == .success, let element else { return false }
+            var role: CFTypeRef?
+            AXUIElementCopyAttributeValue(element, kAXRoleAttribute as CFString, &role)
+            return (role as? String).map(backgroundRoles.contains) ?? false
+        }
+        func isClear(_ p: CGPoint) -> Bool {
+            [(0, 0), (-6, 0), (6, 0), (0, -4), (0, 6)].allSatisfy { isBackground(CGPoint(x: p.x + $0.0, y: p.y + $0.1)) }
+        }
+        let preferred = [0.5, 0.3, 0.7].map { CGPoint(x: frame.minX + frame.width * $0, y: frame.minY + 6) }
+        let scan = [6.0, 22.0].flatMap { dy in
+            stride(from: frame.minX + 80, through: frame.maxX - 12, by: 24).map { CGPoint(x: $0, y: frame.minY + dy) }
+        }
+        var spots: [CGPoint] = []
+        let deadline = Date().addingTimeInterval(1.5)
+        for p in preferred + scan where Date() < deadline {
+            guard spots.allSatisfy({ abs($0.x - p.x) >= 24 || abs($0.y - p.y) >= 16 }), isClear(p) else { continue }
+            spots.append(p)
+            if spots.count == 3 { break }
+        }
+        if spots.isEmpty { EventLog.write("  no clear spot in the top strip; trying the middle") }
+        return spots.isEmpty ? preferred : spots
+    }
+
+    private static let backgroundRoles: Set<String> = [
+        kAXWindowRole, kAXGroupRole, kAXToolbarRole, kAXTabGroupRole, kAXSplitGroupRole, kAXUnknownRole,
+    ]
 
     /// The frontmost ordinary or floating window at a point (menu bar, Dock and screen overlays are ignored).
     private static func topWindow(at point: CGPoint) -> CGWindowID? {

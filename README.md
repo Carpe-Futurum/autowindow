@@ -282,7 +282,8 @@ Limitations:
   **Hold Esc** to stop moving windows between desktops: the window being carried is released. Positions and
   sizes have already been applied by then, and the displays stay on whichever desktop they were showing.
 - AutoWindow takes hold of a window by the top few points of its title bar, and only after checking that the
-  window is frontmost there. It then checks the window really follows the mouse before switching desktop. If
+  window is frontmost there and, through Accessibility, that the spot is empty background rather than a button
+  or tab (Chrome with vertical tabs has little of it). It then checks the window really follows the mouse before switching desktop. If
   it can't get hold (a sheet is open, another window floats on top, the app draws its own title bar), that
   window keeps its desktop and the result says so.
 - Only open windows are placed. AutoWindow doesn't reopen closed windows, and opens apps only with **Open
@@ -339,7 +340,8 @@ Nothing leaves your Mac.
 - Window frames are stored relative to their display, so rearranging displays in System Settings doesn't
   break a layout.
 - Saved windows are matched to open ones by window ID (only within the same boot session, since IDs start
-  over at restart), then by exact title, then by window order within the app.
+  over at restart), then by exact title, then by the longest shared title ending (Chrome ends each title with
+  its profile, so windows go back to the profile they were saved with), then by window order within the app.
 - Autosave pauses for about 12 s after a display change, so the scrambled state macOS leaves behind isn't saved
   over the good layout.
 - With links allowed, `autowindow://debug/catalog` writes `debug-catalog.txt` next to the layouts: what the Accessibility API and
