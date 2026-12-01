@@ -29,7 +29,7 @@ for you.
 
 | | AutoWindow | Magnet |
 | --- | --- | --- |
-| Snap to halves, quarters, thirds and two thirds | Yes | Yes |
+| Snap to halves, quarters, thirds and two thirds (also two thirds of the height, for portrait screens) | Yes | Yes |
 | Magnet's ⌃⌥ shortcuts | Yes, the same keys | Yes |
 | Send a window to the next monitor | Yes | Yes |
 | Drag a window to a screen edge to snap it | No; macOS 15 and later do this themselves | Yes |
@@ -84,13 +84,14 @@ You can use any of the three without the others.
   snapshot that aren't running are opened first.
 
 - **Snap the front window.** ⌃⌥ plus a key, from any app (the same shortcuts as Magnet), or **Snap Front Window**
-  in the menu: halves (⌃⌥ arrows), quarters (U I J K), thirds (D F G), two thirds (E R T), next or previous
-  display (⌃⌥⌘ ←/→), maximize (⌃⌥↩), center (⌃⌥C) and restore to where it was before you snapped (⌃⌥⌫).
+  in the menu: halves (⌃⌥ arrows), quarters (U I J K), thirds (D F G), two thirds (E R T), middle two thirds of
+  the height for a portrait screen (⌃⌥⌘R), next or previous display (⌃⌥⌘ ←/→), maximize (⌃⌥↩), center (⌃⌥C) and restore to where it was before you snapped (⌃⌥⌫).
   Also as `autowindow://snap/left` and so on (action names: left, right, top, bottom, topLeft, topRight, bottomLeft,
-  bottomRight, leftThird, centerThird, rightThird, leftTwoThirds, centerTwoThirds, rightTwoThirds, nextDisplay,
+  bottomRight, leftThird, centerThird, rightThird, leftTwoThirds, centerTwoThirds, rightTwoThirds, middleTwoThirds, nextDisplay,
   previousDisplay, maximize, center, restore). Quit Magnet first: both apps answer the same keys.
 
   Or rest the pointer on a window's green button: the same list replaces macOS's own short menu there, and a click snaps that window.
+  Middle Two Thirds shows there only when the window is on a portrait screen.
   Turn it off under **Snap Front Window → Show This List on the Green Button**. Next and Previous Display go by
   where the monitors sit on your desk, left to right.
 
@@ -226,6 +227,7 @@ in place of macOS's own menu there; a click on a row snaps that window.
 | Top Left / Top Right / Bottom Left / Bottom Right | ⌃⌥U ⌃⌥I ⌃⌥J ⌃⌥K | A quarter |
 | Left / Center / Right Third | ⌃⌥D ⌃⌥F ⌃⌥G | A third |
 | Left / Center / Right Two Thirds | ⌃⌥E ⌃⌥R ⌃⌥T | Two thirds |
+| Middle Two Thirds | ⌃⌥⌘R | Full width, two thirds of the height, centred: for a portrait screen. On the green button only on a portrait screen |
 | Next / Previous Display | ⌃⌥⌘→ ⌃⌥⌘← | The same part of the next monitor, going left to right as they sit on your desk |
 | Maximize / Center | ⌃⌥↩ ⌃⌥C | Fill the screen (not full screen) / center at its current size |
 | Restore | ⌃⌥⌫ | Back to where it was before you first snapped it |
