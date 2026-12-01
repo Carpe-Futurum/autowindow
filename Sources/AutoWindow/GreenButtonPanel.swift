@@ -117,7 +117,9 @@ enum GreenButtonPanel {
 
     private static func showPanel(for window: AXWindow) {
         let multipleDisplays = NSScreen.screens.count > 1
-        let view = SnapPalette(showDisplayMoves: multipleDisplays) { action in
+        let screen = NSScreen.screens.first(where: { $0.frame.contains(buttonRect.origin) })
+        let portrait = screen.map { $0.frame.height > $0.frame.width } ?? false
+        let view = SnapPalette(showDisplayMoves: multipleDisplays, showMiddleTwoThirds: portrait) { action in
             hide()
             Snapper.perform(action, window: window)
         }
@@ -128,7 +130,7 @@ enum GreenButtonPanel {
 
         // Where macOS shows its own menu: just under the green button.
         var origin = CGPoint(x: buttonRect.minX - 6, y: buttonRect.minY - 4 - size.height)
-        if let screen = NSScreen.screens.first(where: { $0.frame.contains(buttonRect.origin) }) {
+        if let screen {
             let v = screen.visibleFrame
             origin.x = min(max(origin.x, v.minX), v.maxX - size.width)
             origin.y = min(max(origin.y, v.minY), v.maxY - size.height)
@@ -198,13 +200,16 @@ private extension Optional where Wrapped == Bool {
 /// A list like the menu bar's Snap Front Window menu: picture, name, shortcut.
 private struct SnapPalette: View {
     let showDisplayMoves: Bool
+    /// Middle Two Thirds, only on a portrait screen where it's useful.
+    let showMiddleTwoThirds: Bool
     let snap: (SnapAction) -> Void
 
     private var groups: [[SnapAction]] {
         [
             [.left, .right, .top, .bottom],
             [.topLeft, .topRight, .bottomLeft, .bottomRight],
-            [.leftThird, .leftTwoThirds, .centerThird, .rightTwoThirds, .rightThird],
+            [.leftThird, .leftTwoThirds, .centerThird, .rightTwoThirds, .rightThird]
+                + (showMiddleTwoThirds ? [.middleTwoThirds] : []),
         ] + (showDisplayMoves ? [[.nextDisplay, .previousDisplay]] : []) + [
             [.maximize, .center, .restore],
         ]

@@ -24,7 +24,7 @@ private let snapGroups: [[SnapAction]] = [
     [.left, .right, .top, .bottom],
     [.topLeft, .topRight, .bottomLeft, .bottomRight],
     [.leftThird, .centerThird, .rightThird],
-    [.leftTwoThirds, .centerTwoThirds, .rightTwoThirds],
+    [.leftTwoThirds, .centerTwoThirds, .rightTwoThirds, .middleTwoThirds],
     [.nextDisplay, .previousDisplay],
     [.maximize, .center, .restore],
 ]
