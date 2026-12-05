@@ -52,9 +52,14 @@ AutoWindow does two separate jobs of putting windows back. They share the idea, 
 | What it is | The app's own memory of where windows sit for the monitors connected now | A named save you make of your whole setup |
 | Who saves it | The app, every 30 seconds | You, with ⌘S |
 | How many | One per set of monitors | As many as you like |
-| When windows go back | By itself: when monitors change, on wake, when an app opens | When you click the snapshot in the menu |
+| When windows go back | By itself: when monitors change, on wake, when an app opens | When you click the snapshot in the menu, or the offer that appears when you connect its monitors |
 | Desktops (Spaces) | Left alone: a window stays on the desktop it's on | Restored: each window goes back to its desktop |
-| Good for | Docking and undocking without re-arranging | Switching between setups, such as "Deep work" and "Calls" |
+| Apps | Only places windows that are open | Opens missing apps, windows and Chrome profiles first |
+| Good for | Docking and undocking without re-arranging | Switching between setups, such as "Home Setup" and "Office Setup" |
+
+The automatic part works quietly on its own, because putting back a pile-up is always what you want. A snapshot
+opens apps and flips desktops, so it runs only when you ask. When you connect monitors a snapshot was saved
+with, a note under the menu bar offers it: one click restores it, or ignore it and it goes away.
 
 And a third job that stands apart: **Snap**, which moves the one window you're working in, right now, to a part of
 its screen. It does what Magnet or Rectangle do, with the same shortcuts as Magnet, so one app covers window
@@ -78,10 +83,22 @@ You can use any of the three without the others.
   </picture>
 
 - **Snapshots with desktops (Spaces).** Press ⌘S in the menu to save a named snapshot of the open windows on
-  every display *and* every desktop (minimized and full-screen windows are left out when saving). Restoring brings saved windows back out of the Dock if you minimized them since, shows apps you hid since, and moves each window back to its display, desktop, position and size,
-  and shows the desktops that were showing when you saved. A snapshot is also taken shortly after AutoWindow
-  starts. Click a snapshot in the menu to restore it; with **Open Missing Apps When Restoring** on, apps in the
-  snapshot that aren't running are opened first.
+  every display *and* every desktop (minimized and full-screen windows are left out when saving). To update one,
+  save again and pick its name from the list: the prompt says "Replaces …" before you press Save. Restoring
+  brings saved windows back out of the Dock if you minimized them since, shows apps you hid since, and moves each
+  window back to its display, desktop, position and size, and shows the desktops that were showing when you
+  saved. A snapshot is also taken shortly after AutoWindow starts. Click a snapshot in the menu to restore it.
+  - **Opens what's missing** (**Open Missing Apps When Restoring**, on by default): apps that aren't running are
+    opened, a running app with none of its windows open is asked for one (as a click on its Dock icon does), and
+    AutoWindow waits until each app has its windows up before placing them.
+  - **Chrome profiles.** Chrome (and Brave, Edge, Vivaldi, Chromium) end each window's title with its profile,
+    such as "Ian (zein.nl)". AutoWindow saves that, never puts one profile's window in another profile's place,
+    and opens a window for a profile that has none through Chrome's own Profiles menu.
+  - **Other monitors.** A snapshot saved with other monitors still restores: each window goes to the same
+    monitor if it's there, else one with the same name or size, positions scaled to the screen. These are
+    under **Saved With Other Monitors** in the menu.
+  - **Rename** a snapshot by clicking its name in the editor (⌘L), right-clicking it in the editor's list, or
+    under **Manage Snapshots** in the menu. Names are unique, so the same name always means the same setup.
 
 - **Snap the front window.** ⌃⌥ plus a key, from any app (the same shortcuts as Magnet), or **Snap Front Window**
   in the menu: halves (⌃⌥ arrows), quarters (U I J K), thirds (D F G), two thirds (E R T), middle two thirds of
@@ -136,8 +153,8 @@ You can use any of the three without the others.
   autowindow:// Links** in the menu to use them. The switch keeps web pages and stray links out. It is not a
   barrier against other software already running under your account, which can change the setting itself.
   Links are limited to one every two seconds. Without a name, restore picks the newest snapshot for the
-  connected displays (not counting the automatic "At startup" one); with a name used several times, the newest
-  of those. A link always saves a new snapshot
+  connected displays (not counting the automatic "At startup" one). With a name, the snapshot of that name
+  (any capitals), preferring one saved with these monitors. A link always saves a new snapshot
   and never replaces or deletes one.
 
 ## Install
@@ -209,11 +226,11 @@ The menu holds what you do day to day; switches you set once are under **Setting
 | Menu item | What it does |
 | --- | --- |
 | *snapshot name* (⌘1–⌘9) | Put every window back as saved (the screen flips through desktops briefly) |
-| Save Snapshot… (⌘S) | Name and save every open window on every display and desktop |
+| Save Snapshot… (⌘S) | Name and save every open window on every display and desktop. Pick an existing name to replace that snapshot |
+| Saved With Other Monitors → *name* | Restore a snapshot saved with other monitors, fitted onto the ones you have now |
+| Manage Snapshots → *name* → Rename… | Give it another name (also: click the name in the editor, or right-click it there) |
 | Manage Snapshots → *name* → Update to Current Windows… | Replace the snapshot with the windows as they are now, keeping its name |
-| Manage Snapshots → *name* → Rename… / Delete… | Rename it, or delete it after a confirmation |
-
-Snapshots saved with a different set of monitors are listed under Manage Snapshots, marked "(other monitors)".
+| Manage Snapshots → *name* → Delete… | Delete it after a confirmation |
 
 **Snap Front Window**
 
@@ -260,7 +277,8 @@ running it answers the same keys, and the menu offers to quit it.
 | Remember Positions as I Work | Update the remembered positions every 30 s |
 | Put Windows Back When Monitors Change | Do it automatically on dock/undock, monitor changes and wake |
 | Place an App's Windows When It Opens | Put an app's windows in their remembered place when it starts |
-| Open Missing Apps When Restoring | Before a snapshot restore, open its apps that aren't running (off by default) |
+| Open Missing Apps When Restoring | Before a snapshot restore, open its apps that aren't running and a window for apps and Chrome profiles that have none (on by default) |
+| Offer a Snapshot When Monitors Change | When you connect monitors a snapshot was saved with, offer it in a note under the menu bar (on by default) |
 | Allow Control by autowindow:// Links | Let links save and restore snapshots (off by default) |
 | Ignored Apps | Tick apps whose windows AutoWindow should leave alone |
 | Launch at Login | Start AutoWindow when you log in |
@@ -272,8 +290,10 @@ The shortcuts work while the menu is open.
 
 macOS has no public API to move a window to another desktop. The private one window managers used is
 reported to have stopped working around macOS 14.5 unless System Integrity Protection is turned off, and
-AutoWindow does not ask you to do that. Instead it does what you would do by hand: it holds the window's title bar, presses the "Switch to
-Desktop N" shortcut, and lets go. The pointer is put back afterwards.
+AutoWindow does not ask you to do that. Instead it does what you would do by hand. With several monitors it
+shows the right desktop and moves the window over from another monitor, which puts it on the desktop showing
+there (for a move within one monitor, the window waits on another monitor meanwhile). Otherwise it holds the
+window's title bar, presses the "Switch to Desktop N" shortcut, and lets go. The pointer is put back afterwards.
 
 Limitations:
 
@@ -284,15 +304,18 @@ Limitations:
   window is frontmost there and, through Accessibility, that the spot is empty background rather than a button
   or tab (Chrome with vertical tabs has little of it). It then checks the window really follows the mouse before switching desktop. If
   it can't get hold (a sheet is open, another window floats on top, the app draws its own title bar), that
-  window keeps its desktop and the result says so.
-- Only open windows are placed. AutoWindow doesn't reopen closed windows, and opens apps only with **Open
-  Missing Apps When Restoring** on (it waits up to 10 seconds for their windows). A restore reports how many
-  saved windows it couldn't find (closed, or their app didn't answer).
+  window gets one more try at the end, then keeps its desktop and the result says so.
+- AutoWindow opens apps and asks for windows only with **Open Missing Apps When Restoring** on. It waits up to
+  20 seconds for their windows: until each app has as many as were saved, or stops adding them. It can't reopen
+  a particular document or tab: an app that opens a blank window gets that window placed. A restore reports how
+  many saved windows it couldn't find (closed, or their app didn't answer).
+- After moving, AutoWindow checks each window is where it belongs and puts back any an app moved again. Some apps
+  keep a minimum or stepped size (terminals round to rows); the result names them.
 - Finding windows on desktops that aren't showing is best effort: an app that is busy at that moment can be
   missed for that capture.
 - "Displays have separate Spaces" turned off, and Stage Manager, are untested.
 - AutoWindow doesn't create desktops. If a display now has fewer desktops than in the snapshot, those windows
-  go to its last desktop.
+  go to its last desktop and the result says how many to add.
 - Full-screen windows are left alone.
 - Reading which desktop a window is on uses private, read-only macOS functions (SkyLight and Accessibility
   "remote tokens"). They work with SIP on, but a future macOS update could change them.
@@ -301,7 +324,8 @@ Limitations:
 
 AutoWindow never sees what's in your windows: it takes no screenshots and doesn't ask for Screen Recording
 permission. Through the Accessibility permission it reads only each window's position, size, title and state
-(minimized, full screen).
+(minimized, full screen). It reads no other app's files: a Chrome window's profile comes from its title, and a
+window for a missing profile is opened by choosing that profile in Chrome's own Profiles menu.
 
 AutoWindow has no network code. It stores window positions, app names, bundle IDs, display names and window
 titles locally in `~/Library/Application Support/AutoWindow/`. Window titles can be revealing (document names,

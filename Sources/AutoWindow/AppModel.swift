@@ -22,8 +22,11 @@ final class AppModel: ObservableObject {
     @Published var restoreOnAppLaunch: Bool { didSet { defaults.set(restoreOnAppLaunch, forKey: Keys.restoreOnAppLaunch) } }
     /// autowindow:// links can save and restore snapshots. Off by default: any app or web page can open a link.
     @Published var allowLinks: Bool { didSet { defaults.set(allowLinks, forKey: Keys.allowLinks) } }
-    /// Snapshot restores first open the snapshot's apps that aren't running. Off by default.
+    /// Snapshot restores first open the snapshot's apps that aren't running, and windows it has that aren't open
+    /// (a running app with none, a browser profile with none). On by default.
     @Published var launchMissingApps: Bool { didSet { defaults.set(launchMissingApps, forKey: Keys.launchMissingApps) } }
+    /// When the monitors change to a set a snapshot was saved with, offer to restore it (one click). On by default.
+    @Published var offerSnapshots: Bool { didSet { defaults.set(offerSnapshots, forKey: Keys.offerSnapshots); if !offerSnapshots { SetupOffer.hide() } } }
     /// Global ⌃⌥ shortcuts that snap the front window (halves, quarters, thirds, displays).
     @Published var snapShortcuts: Bool {
         didSet { defaults.set(snapShortcuts, forKey: Keys.snapShortcuts); Snapper.setShortcutsEnabled(snapShortcuts) }
@@ -56,7 +59,6 @@ final class AppModel: ObservableObject {
     private var observers: [NSObjectProtocol] = []
     /// Watches every app starting and quitting, menu bar apps included (the launch and quit notifications skip those).
     private var runningAppsObservation: NSKeyValueObservation?
-    private var urlHandler: URLEventHandler?
     private var autosaveTimer: Timer?
     private var trustTimer: Timer?
     private var pendingDisplayChange: DispatchWorkItem?
@@ -68,6 +70,8 @@ final class AppModel: ObservableObject {
     /// autosave stays off for it until the user restores or updates the layout, so the scramble isn't saved.
     private var autosavePausedFor: String?
     private var lastLinkAt = Date.distantPast
+    /// Display set when the monitors last settled: a wake with the same monitors offers nothing.
+    private var settledSignature = ""
 
     private enum Keys {
         static let autoRestore = "autoRestore"
@@ -75,6 +79,8 @@ final class AppModel: ObservableObject {
         static let restoreOnAppLaunch = "restoreOnAppLaunch"
         static let allowLinks = "allowLinks"
         static let launchMissingApps = "launchMissingApps"
+        static let lastSnapshotID = "lastSnapshotID"
+        static let offerSnapshots = "offerSnapshots"
         static let seenGuide = "seenGuide"
         static let ignoredApps = "ignoredBundleIDs"
         static let snapShortcuts = "snapShortcuts"
@@ -95,12 +101,13 @@ final class AppModel: ObservableObject {
     static let undoSnapshotID = "undo"
 
     init() {
-        defaults.register(defaults: [Keys.autoRestore: true, Keys.autoSave: true, Keys.restoreOnAppLaunch: true, Keys.snapShortcuts: true, Keys.greenButtonPanel: true])
+        defaults.register(defaults: [Keys.autoRestore: true, Keys.autoSave: true, Keys.restoreOnAppLaunch: true, Keys.launchMissingApps: true, Keys.offerSnapshots: true, Keys.snapShortcuts: true, Keys.greenButtonPanel: true])
         autoRestore = defaults.bool(forKey: Keys.autoRestore)
         autoSave = defaults.bool(forKey: Keys.autoSave)
         restoreOnAppLaunch = defaults.bool(forKey: Keys.restoreOnAppLaunch)
         allowLinks = defaults.bool(forKey: Keys.allowLinks)
         launchMissingApps = defaults.bool(forKey: Keys.launchMissingApps)
+        offerSnapshots = defaults.bool(forKey: Keys.offerSnapshots)
         snapShortcuts = defaults.bool(forKey: Keys.snapShortcuts)
         greenButtonPanel = defaults.bool(forKey: Keys.greenButtonPanel)
         ignoredApps = Set(defaults.stringArray(forKey: Keys.ignoredApps) ?? [])
@@ -109,6 +116,7 @@ final class AppModel: ObservableObject {
         refreshDisplays()
         refreshAppChoices()
         reloadLayouts()
+        settledSignature = currentSignature
         observe()
         Snapper.setShortcutsEnabled(snapShortcuts)
         GreenButtonPanel.setEnabled(greenButtonPanel)
@@ -126,7 +134,8 @@ final class AppModel: ObservableObject {
         autosaveTimer = Timer.scheduledTimer(withTimeInterval: Self.autosaveInterval, repeats: true) { [weak self] _ in
             Task { @MainActor in self?.autosaveTick() }
         }
-        urlHandler = URLEventHandler { [weak self] url in self?.handleURL(url) }
+        AppDelegate.onURL = { [weak self] url in self?.handleURL(url) }
+        EventLog.write("AutoWindow \(Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "?") started")
         DispatchQueue.main.asyncAfter(deadline: .now() + Self.startupSnapshotDelay) { [weak self] in
             Task { @MainActor in self?.saveStartupSnapshot() }
         }
@@ -166,14 +175,26 @@ final class AppModel: ObservableObject {
         rename(layout, to: name)
     }
 
-    func rename(_ layout: Layout, to name: String) {
+    /// Renames a layout or snapshot. A snapshot's name is how you pick it (menu, Save, links), so a name another
+    /// snapshot has is refused. Returns whether it was renamed.
+    @discardableResult
+    func rename(_ layout: Layout, to name: String) -> Bool {
         // Rename the stored copy: `layout` may be older than the latest autosave.
         let target = storeFor(layout)
-        guard var stored = target.layout(for: layout.storeKey) else { return }
+        guard var stored = target.layout(for: layout.storeKey) else { return false }
+        if layout.isSnapshot, let other = Layout.named(name, in: snapshots.filter { $0.id != layout.id }) {
+            let alert = NSAlert()
+            alert.messageText = "There's already a snapshot called \"\(other.name)\""
+            alert.informativeText = "Choose another name, or delete or rename that one first."
+            NSApp.activate(ignoringOtherApps: true)
+            alert.runModal()
+            return false
+        }
         stored.name = name
         target.save(stored)
         reloadLayouts()
         lastEvent = "Renamed to \"\(name)\""
+        return true
     }
 
     func restoreNow() {
@@ -267,29 +288,52 @@ final class AppModel: ObservableObject {
 
     // MARK: - Snapshots
 
-    /// Asks for a name, then saves every window on every display and desktop as a new snapshot.
+    /// Asks for a name, then saves every window on every display and desktop. A name that's already used
+    /// (any capitals) replaces that snapshot; the prompt says so before you press Save.
     func saveSnapshot() {
         guard isTrusted else { return requestAccess() }
         refreshDisplays()
         let stamp = Date().formatted(date: .abbreviated, time: .shortened)
-        guard let name = Self.promptForName(
-            title: "Save Snapshot",
-            message: "Saves which windows are on which display and desktop, and where."
-                + (desktopsReorder ? "\n\nmacOS is set to rearrange your desktops automatically, so desktop numbers can shift after saving. Turn that off in System Settings → Desktop & Dock → Mission Control." : ""),
-            initial: "\(currentName) – \(stamp)",
-            confirm: "Save"
+        let saved = snapshots.filter { $0.id != Self.startupSnapshotID }
+        // Offer the snapshot last saved or restored with these monitors: saving it again is the usual move.
+        let last = defaults.string(forKey: Keys.lastSnapshotID).flatMap { id in saved.first { $0.id == id } }
+        let initial = last.flatMap { $0.signature == currentSignature ? $0.name : nil }
+            ?? saved.first { $0.signature == currentSignature }?.name
+            ?? "\(currentName) – \(stamp)"
+        guard let name = Self.promptForSnapshotName(
+            existing: saved, currentSignature: currentSignature, initial: initial,
+            warning: desktopsReorder ? "macOS is set to rearrange your desktops automatically, so desktop numbers can shift after saving. Turn that off in System Settings → Desktop & Dock → Mission Control." : nil
         ) else { return }
-        lastEvent = "Saving snapshot \"\(name)\"…"
+        let replacing = Layout.named(name, in: saved)
+        lastEvent = "Saving snapshot \"\(replacing?.name ?? name)\"…"
         Task {
-            let snapshot = await Snapshots.capture(name: name)
-            snapshotStore.save(snapshot)
-            reloadLayouts()
-            lastEvent = "Saved snapshot \"\(name)\": \(snapshot.windows.count) windows"
+            if let replacing, let id = replacing.id {
+                let (fresh, unreachable) = await Snapshots.capture(name: replacing.name, id: id)
+                guard !fresh.windows.isEmpty else {
+                    lastEvent = "\"\(replacing.name)\" not replaced: no windows found"
+                    return
+                }
+                let updated = replacing.replaced(by: fresh, unreachable: unreachable)
+                snapshotStore.save(updated)
+                defaults.set(id, forKey: Keys.lastSnapshotID)
+                reloadLayouts()
+                lastEvent = "Replaced snapshot \"\(updated.name)\": \(updated.windows.count) windows"
+                    + (unreachable.isEmpty ? "" : ", kept the old windows of \(unreachable.count) apps that didn't answer")
+            } else {
+                let (snapshot, unreachable) = await Snapshots.capture(name: name)
+                snapshotStore.save(snapshot)
+                defaults.set(snapshot.id, forKey: Keys.lastSnapshotID)
+                reloadLayouts()
+                lastEvent = "Saved snapshot \"\(name)\": \(snapshot.windows.count) windows"
+                    + (unreachable.isEmpty ? "" : " (\(unreachable.count) apps didn't answer and aren't in it)")
+            }
+            EventLog.write(lastEvent)
         }
     }
 
     /// Puts windows back as the snapshot has them, including desktops. Runs for a few seconds
     /// (the screen flips through desktops), so it's async and ignores a second request meanwhile.
+    /// A snapshot saved with other monitors is fitted onto the ones connected now.
     func restoreSnapshot(_ snapshot: Layout) { runSnapshotRestore(snapshot, undoing: false) }
 
     /// `undoing`: `snapshot` is the state kept before the last restore, being put back.
@@ -297,17 +341,14 @@ final class AppModel: ObservableObject {
         guard isTrusted else { return requestAccess() }
         guard !isRestoring else { return }
         refreshDisplays()
-        guard snapshot.signature == currentSignature else {
-            lastEvent = "\"\(snapshot.name)\" is for other displays (\(Layout.defaultName(for: snapshot.displays)))"
-            return
-        }
         isRestoring = true
         lastEvent = undoing ? "Undoing the restore…" : "Restoring \"\(snapshot.name)\"…"
         autosaveSuppressedUntil = .distantFuture
         let openMissing = launchMissingApps && !undoing
+        if !undoing, let id = snapshot.id { defaults.set(id, forKey: Keys.lastSnapshotID) }
         Task { @MainActor in
             // Where everything is now, desktops included, so the restore can be undone.
-            let before = undoing ? nil : await Snapshots.capture(name: "Before restore", id: Self.undoSnapshotID)
+            let before = undoing ? nil : await Snapshots.capture(name: "Before restore", id: Self.undoSnapshotID).layout
             let report = await Snapshots.restore(snapshot, openMissing: openMissing)
             isRestoring = false
             autosaveSuppressedUntil = Date().addingTimeInterval(5)
@@ -318,31 +359,78 @@ final class AppModel: ObservableObject {
     }
 
     /// Replaces a snapshot's windows with the ones open now, keeping its name. Asks first.
+    /// A snapshot saved with other monitors becomes one for these.
     func updateSnapshot(_ snapshot: Layout) {
         guard isTrusted else { return requestAccess() }
         refreshDisplays()
         guard let id = snapshot.id, let stored = snapshotStore.layout(for: id) else { return }
-        guard stored.signature == currentSignature else {
-            lastEvent = "\"\(stored.name)\" is for other displays (\(Layout.defaultName(for: stored.displays)))"
-            return
-        }
         let alert = NSAlert()
         alert.messageText = "Replace \"\(stored.name)\" with the windows as they are now?"
         alert.informativeText = "The snapshot's saved windows, positions and desktops are replaced. This can't be undone."
+            + (stored.signature == currentSignature ? "" : "\n\nIt was saved with other monitors (\(Layout.defaultName(for: stored.displays))); from now on it's for these.")
         alert.addButton(withTitle: "Replace")
         alert.addButton(withTitle: "Cancel")
         NSApp.activate(ignoringOtherApps: true)
         guard alert.runModal() == .alertFirstButtonReturn else { return }
         Task {
-            let fresh = await Snapshots.capture(name: stored.name, id: id)
+            let (fresh, unreachable) = await Snapshots.capture(name: stored.name, id: id)
             guard !fresh.windows.isEmpty else {
                 lastEvent = "\"\(stored.name)\" not updated: no windows found"
                 return
             }
-            snapshotStore.save(fresh)
+            let updated = stored.replaced(by: fresh, unreachable: unreachable)
+            snapshotStore.save(updated)
+            defaults.set(id, forKey: Keys.lastSnapshotID)
             reloadLayouts()
-            lastEvent = "Updated snapshot \"\(stored.name)\": \(fresh.windows.count) windows"
+            lastEvent = "Updated snapshot \"\(stored.name)\": \(updated.windows.count) windows"
         }
+    }
+
+    /// The Save Snapshot prompt: a name field that also lists the snapshots there are. Below it, a line says
+    /// whether Save makes a new snapshot or replaces one, updated as you type or pick.
+    private static func promptForSnapshotName(existing: [Layout], currentSignature: String, initial: String, warning: String?) -> String? {
+        let alert = NSAlert()
+        alert.messageText = "Save Snapshot"
+        alert.informativeText = "Saves which windows are on which display and desktop, and where. Pick a name from the list to replace that snapshot."
+            + (warning.map { "\n\n" + $0 } ?? "")
+        alert.addButton(withTitle: "Save")
+        alert.addButton(withTitle: "Cancel")
+        let combo = NSComboBox(frame: NSRect(x: 0, y: 26, width: 300, height: 26))
+        combo.addItems(withObjectValues: existing.map(\.name))
+        combo.numberOfVisibleItems = 12
+        combo.completes = false // completing "Home" to "Home 2023" would replace that one by accident
+        combo.stringValue = initial
+        let note = NSTextField(wrappingLabelWithString: "")
+        note.frame = NSRect(x: 0, y: 0, width: 300, height: 22)
+        note.font = .systemFont(ofSize: NSFont.smallSystemFontSize)
+        note.textColor = .secondaryLabelColor
+        let box = NSView(frame: NSRect(x: 0, y: 0, width: 300, height: 54))
+        box.addSubview(combo)
+        box.addSubview(note)
+        func describe() {
+            let typed = combo.stringValue.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard let match = Layout.named(typed.isEmpty ? initial : typed, in: existing) else {
+                note.stringValue = "Saves a new snapshot."
+                return
+            }
+            note.stringValue = "Replaces \"\(match.name)\" (\(match.windows.count) windows, \(match.updatedAt.formatted(date: .abbreviated, time: .omitted)))"
+                + (match.signature == currentSignature ? "." : ", saved with other monitors.")
+        }
+        describe()
+        let center = NotificationCenter.default
+        let observers = [NSControl.textDidChangeNotification, NSComboBox.selectionDidChangeNotification].map { name in
+            center.addObserver(forName: name, object: combo, queue: .main) { _ in
+                // Selection changes before the field's text does.
+                DispatchQueue.main.async { MainActor.assumeIsolated { describe() } }
+            }
+        }
+        defer { observers.forEach(center.removeObserver) }
+        alert.accessoryView = box
+        alert.window.initialFirstResponder = combo
+        NSApp.activate(ignoringOtherApps: true)
+        guard alert.runModal() == .alertFirstButtonReturn else { return nil }
+        let name = combo.stringValue.trimmingCharacters(in: .whitespacesAndNewlines)
+        return name.isEmpty ? initial : name
     }
 
     // MARK: - Ignored apps
@@ -417,7 +505,7 @@ final class AppModel: ObservableObject {
         guard isTrusted, !isRestoring else { return }
         let stamp = Date().formatted(date: .abbreviated, time: .shortened)
         Task {
-            let snapshot = await Snapshots.capture(name: "At startup (\(stamp))", id: Self.startupSnapshotID)
+            let snapshot = await Snapshots.capture(name: "At startup (\(stamp))", id: Self.startupSnapshotID).layout
             guard !snapshot.windows.isEmpty else { return }
             snapshotStore.save(snapshot)
             reloadLayouts()
@@ -431,6 +519,7 @@ final class AppModel: ObservableObject {
     /// A link never replaces or deletes a snapshot.
     func handleURL(_ url: URL) {
         guard url.scheme == "autowindow" else { return }
+        EventLog.write("link \(url.host ?? "")\(url.path)" + (allowLinks ? "" : " ignored: links are off"))
         guard allowLinks else {
             lastEvent = "Ignored an autowindow:// link (turn on Allow Control by Links to use them)"
             return
@@ -463,19 +552,20 @@ final class AppModel: ObservableObject {
             refreshDisplays()
             let label = name ?? "\(currentName) – \(Date().formatted(date: .abbreviated, time: .shortened))"
             Task {
-                let snapshot = await Snapshots.capture(name: label)
+                let snapshot = await Snapshots.capture(name: label).layout
                 snapshotStore.save(snapshot)
                 reloadLayouts()
                 lastEvent = "Saved snapshot \"\(label)\": \(snapshot.windows.count) windows"
             }
         case "/restore":
             refreshDisplays()
-            // Newest first, so a name used several times means the latest one. Without a name, the automatic
-            // startup snapshot doesn't count: it would just be roughly what's on screen now.
-            let candidates = snapshots.filter {
-                $0.signature == currentSignature && (name != nil || $0.id != Self.startupSnapshotID)
-            }
-            if let snapshot = name.map({ n in candidates.first { $0.name == n } }) ?? candidates.first {
+            // With a name: that snapshot, for these monitors if there's one, else fitted onto them; the newest if
+            // several share the name. Without: the newest for these monitors, not counting the automatic startup
+            // snapshot (that would just be roughly what's on screen now).
+            let here = snapshots.filter { $0.signature == currentSignature }
+            let found = name.map { n in Layout.named(n, in: here) ?? Layout.named(n, in: snapshots) }
+                ?? here.first { $0.id != Self.startupSnapshotID }
+            if let snapshot = found {
                 restoreSnapshot(snapshot)
             } else {
                 lastEvent = "No snapshot \(name.map { "\"\($0)\" " } ?? "")for these displays"
@@ -550,6 +640,8 @@ final class AppModel: ObservableObject {
 
     private func handleSettledDisplays() {
         refreshDisplays()
+        if currentSignature != settledSignature, !settledSignature.isEmpty { offerSnapshot() }
+        settledSignature = currentSignature
         guard autoRestore, isTrusted, !isRestoring, let layout = currentLayout else {
             if !autoRestore, currentLayout != nil {
                 autosavePausedFor = currentSignature
@@ -565,6 +657,20 @@ final class AppModel: ObservableObject {
             // Some apps re-layout a moment later; a second pass catches stragglers.
             try? await Task.sleep(for: .seconds(3))
             if !isRestoring, let layout = currentLayout { await WindowManager.restore(layout) }
+        }
+    }
+
+    /// Offers the snapshot for these monitors: the one last saved or restored, else the newest.
+    private func offerSnapshot() {
+        guard offerSnapshots, isTrusted, !isRestoring else { return }
+        let here = snapshots.filter { $0.signature == currentSignature && $0.id != Self.startupSnapshotID }
+        let last = defaults.string(forKey: Keys.lastSnapshotID)
+        guard let pick = here.first(where: { $0.id == last }) ?? here.first else { SetupOffer.hide(); return }
+        let id = pick.id
+        SetupOffer.show(name: pick.name) { [weak self] in
+            // The stored copy: it may have been updated while the offer was up.
+            guard let self, let current = self.snapshots.first(where: { $0.id == id }) else { return }
+            self.restoreSnapshot(current)
         }
     }
 
@@ -680,22 +786,20 @@ final class AppModel: ObservableObject {
     }
 }
 
-/// Receives autowindow:// URLs. Apple Event handlers need an NSObject target.
-final class URLEventHandler: NSObject {
-    private let onURL: @MainActor (URL) -> Void
-
-    init(onURL: @escaping @MainActor (URL) -> Void) {
-        self.onURL = onURL
-        super.init()
-        NSAppleEventManager.shared().setEventHandler(
-            self, andSelector: #selector(handle(_:reply:)),
-            forEventClass: AEEventClass(kInternetEventClass), andEventID: AEEventID(kAEGetURL)
-        )
+/// Receives autowindow:// URLs. SwiftUI takes over the "open URL" Apple Event once the app has launched, so a
+/// handler of our own set earlier never hears of links; the app delegate is where SwiftUI hands them on.
+final class AppDelegate: NSObject, NSApplicationDelegate {
+    /// Set by `AppModel`; links that arrive before that (one opened AutoWindow) wait in `pending`.
+    @MainActor static var onURL: ((URL) -> Void)? {
+        didSet { if let onURL { pending.forEach(onURL); pending = [] } }
     }
+    @MainActor private static var pending: [URL] = []
 
-    @objc private func handle(_ event: NSAppleEventDescriptor, reply: NSAppleEventDescriptor) {
-        guard let string = event.paramDescriptor(forKeyword: keyDirectObject)?.stringValue,
-              let url = URL(string: string) else { return }
-        MainActor.assumeIsolated { onURL(url) }
+    func application(_ application: NSApplication, open urls: [URL]) {
+        MainActor.assumeIsolated {
+            for url in urls {
+                if let handler = Self.onURL { handler(url) } else { Self.pending.append(url) }
+            }
+        }
     }
 }

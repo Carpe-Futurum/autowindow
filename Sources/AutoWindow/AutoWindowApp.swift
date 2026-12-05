@@ -3,6 +3,7 @@ import SwiftUI
 
 @main
 struct AutoWindowApp: App {
+    @NSApplicationDelegateAdaptor(AppDelegate.self) private var appDelegate
     @StateObject private var model = AppModel()
 
     init() { MenuTips.install() }
@@ -91,6 +92,16 @@ struct MenuContent: View {
             if here.isEmpty {
                 Text(model.snapshots.isEmpty ? "None yet: arrange your windows, then save one" : "None for these monitors yet")
             }
+            let elsewhere = model.snapshots.filter { $0.signature != model.currentSignature }
+            if !elsewhere.isEmpty {
+                Menu("Saved With Other Monitors") {
+                    Text("Fitted onto the monitors you have now")
+                    ForEach(elsewhere, id: \.storeKey) { snapshot in
+                        Button("\(snapshot.name) — \(AutoWindowCore.Layout.defaultName(for: snapshot.displays))") { model.restoreSnapshot(snapshot) }
+                            .disabled(model.isRestoring)
+                    }
+                }
+            }
             Button("Save Snapshot…") { model.saveSnapshot() }
                 .keyboardShortcut("s")
             if !model.snapshots.isEmpty {
@@ -101,11 +112,9 @@ struct MenuContent: View {
                             Text(snapshotDetail(snapshot))
                             if !isHere { Text("For \(AutoWindowCore.Layout.defaultName(for: snapshot.displays))") }
                             Divider()
-                            if isHere {
-                                Button("Update to Current Windows…") { model.updateSnapshot(snapshot) }
-                                    .disabled(model.isRestoring)
-                            }
                             Button("Rename…") { model.rename(snapshot) }
+                            Button("Update to Current Windows…") { model.updateSnapshot(snapshot) }
+                                .disabled(model.isRestoring)
                             Button("Delete…") { model.confirmForget(snapshot) }
                         }
                     }
@@ -137,6 +146,7 @@ struct MenuContent: View {
             }
             Section("Snapshots") {
                 Toggle("Open Missing Apps When Restoring", isOn: $model.launchMissingApps)
+                Toggle("Offer a Snapshot When Monitors Change", isOn: $model.offerSnapshots)
                 Toggle("Allow Control by autowindow:// Links", isOn: $model.allowLinks)
             }
             Divider()

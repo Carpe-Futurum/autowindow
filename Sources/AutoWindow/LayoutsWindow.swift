@@ -16,10 +16,22 @@ struct LayoutsWindow: View {
                     if model.snapshots.isEmpty {
                         Text("Save one with ⌘S in the menu").font(.caption).foregroundStyle(.secondary)
                     }
-                    ForEach(model.snapshots, id: \.storeKey) { row($0).tag($0.storeKey) }
+                    ForEach(model.snapshots, id: \.storeKey) { snapshot in
+                        row(snapshot).tag(snapshot.storeKey)
+                            .contextMenu {
+                                Button("Restore") { model.restoreSnapshot(snapshot) }.disabled(model.isRestoring)
+                                Button("Rename…") { model.rename(snapshot) }
+                                Button("Update to Current Windows…") { model.updateSnapshot(snapshot) }.disabled(model.isRestoring)
+                                Divider()
+                                Button("Delete…") { model.confirmForget(snapshot) }
+                            }
+                    }
                 }
                 Section("Automatic") {
-                    ForEach(model.layouts, id: \.storeKey) { row($0).tag($0.storeKey) }
+                    ForEach(model.layouts, id: \.storeKey) { layout in
+                        row(layout).tag(layout.storeKey)
+                            .contextMenu { Button("Rename…") { model.rename(layout) } }
+                    }
                 }
             }
             .navigationSplitViewColumnWidth(min: 190, ideal: 230)
@@ -178,11 +190,16 @@ private struct LayoutDetail: View {
     private var header: some View {
         HStack(spacing: 8) {
             VStack(alignment: .leading, spacing: 2) {
-                TextField("Name", text: $name)
-                    .textFieldStyle(.plain)
-                    .font(.title2.weight(.semibold))
-                    .frame(maxWidth: 360)
-                    .onSubmit(commitName)
+                HStack(spacing: 6) {
+                    TextField("Name", text: $name)
+                        .textFieldStyle(.plain)
+                        .font(.title2.weight(.semibold))
+                        .fixedSize()
+                        .onSubmit(commitName)
+                    Image(systemName: "pencil").foregroundStyle(.tertiary)
+                }
+                .frame(maxWidth: 420, alignment: .leading)
+                .help("Click the name to rename; Return to keep it")
                 Group {
                     if isEdited {
                         Text("Edited — not saved yet").foregroundStyle(.orange)
@@ -201,8 +218,8 @@ private struct LayoutDetail: View {
                 .disabled(!isEdited)
             if layout.isSnapshot {
                 Button(model.isRestoring ? "Restoring…" : "Restore") { model.restoreSnapshot(layout) }
-                    .disabled(!isCurrent || isEdited || model.isRestoring)
-                    .help(isCurrent ? "Put every window back on its display and desktop" : "Only possible with these displays connected")
+                    .disabled(isEdited || model.isRestoring)
+                    .help(isCurrent ? "Put every window back on its display and desktop" : "Saved with other displays: fitted onto the ones connected now")
             }
             Button(isCurrent ? "Apply" : "Save") { save() }
                 .keyboardShortcut(.return, modifiers: .command)
@@ -343,9 +360,8 @@ private struct LayoutDetail: View {
 
     private func commitName() {
         let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !trimmed.isEmpty, trimmed != layout.name else { return }
-        model.rename(layout, to: trimmed)
-        draft.name = trimmed
+        guard !trimmed.isEmpty, trimmed != layout.name else { name = layout.name; return }
+        if model.rename(layout, to: trimmed) { draft.name = trimmed } else { name = layout.name }
     }
 }
 

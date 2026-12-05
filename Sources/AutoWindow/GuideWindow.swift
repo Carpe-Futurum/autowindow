@@ -45,7 +45,7 @@ private struct GuideView: View {
                 card("arrow.triangle.2.circlepath", "Automatic",
                      "Nothing to do. AutoWindow remembers where your windows are for each set of monitors, and puts them back when you plug in, unplug or wake your Mac.")
                 card("camera.viewfinder", "Snapshots",
-                     "Save your whole setup under a name, desktops included. Click the name in the menu to bring it back.")
+                     "Save your setup under a name, such as Home or Office. Restoring opens its apps and puts every window on its monitor and desktop. Save again under the same name to update it.")
                 card("rectangle.split.2x1", "Snap",
                      "Rest the pointer on a window's green button and pick a half, quarter or third. Or press ⌃⌥ with an arrow, U I J K, D F G or E R T.")
             }
