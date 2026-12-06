@@ -75,11 +75,17 @@ enum Spaces {
 /// Appends to ~/Library/Application Support/AutoWindow/events.log (restore steps, for troubleshooting).
 enum EventLog {
     private static let maxBytes = 256 * 1024
+    private static let stampFormat: DateFormatter = {
+        let f = DateFormatter()
+        f.locale = Locale(identifier: "en_US_POSIX")
+        f.dateFormat = "yyyy-MM-dd HH:mm:ss.SSS"
+        return f
+    }()
 
     static func write(_ line: String) {
         let url = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
             .appendingPathComponent("AutoWindow/events.log")
-        let stamp = Date().formatted(.iso8601.time(includingFractionalSeconds: true))
+        let stamp = stampFormat.string(from: Date())
         let data = Data("\(stamp) \(line)\n".utf8)
         // Start over when it gets big; it's a troubleshooting aid, not a history.
         if let size = try? url.resourceValues(forKeys: [.fileSizeKey]).fileSize, size > maxBytes {
@@ -138,8 +144,13 @@ enum DesktopShortcuts {
         let src = CGEventSource(stateID: .hidSystemState)
         for down in [true, false] {
             let e = CGEvent(keyboardEventSource: src, virtualKey: s.keyCode, keyDown: down)
-            e?.flags = s.flags
+            e?.flags = down ? s.flags : []
             e?.post(tap: .cghidEventTap)
         }
+        // Let go of the modifiers too, or the next click counts as a Control-click.
+        let release = CGEvent(source: src)
+        release?.type = .flagsChanged
+        release?.flags = []
+        release?.post(tap: .cghidEventTap)
     }
 }

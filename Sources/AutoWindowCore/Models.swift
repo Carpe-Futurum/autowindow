@@ -33,9 +33,11 @@ public struct WindowRecord: Codable, Hashable, Sendable {
     public var spaceIndex: Int?
     /// True when the app was hidden (Cmd-H) at capture: a restore then leaves it hidden.
     public var hidden: Bool?
+    /// Browser profile folder ("Default", "Profile 1") for Chrome-family windows, when the title names one.
+    public var profile: String?
 
     public init(bundleID: String, appName: String, title: String, index: Int, displayUUID: String, relativeFrame: CGRect,
-                windowID: UInt32? = nil, spaceIndex: Int? = nil, hidden: Bool? = nil) {
+                windowID: UInt32? = nil, spaceIndex: Int? = nil, hidden: Bool? = nil, profile: String? = nil) {
         self.bundleID = bundleID
         self.appName = appName
         self.title = title
@@ -45,6 +47,7 @@ public struct WindowRecord: Codable, Hashable, Sendable {
         self.windowID = windowID
         self.spaceIndex = spaceIndex
         self.hidden = hidden
+        self.profile = profile
     }
 }
 
@@ -101,6 +104,26 @@ public struct Layout: Codable, Hashable, Sendable {
         // the window was closed or will be matched by title or order.
         result.windows = kept.map { var r = $0; r.windowID = nil; return r } + fresh.windows
         return result
+    }
+
+    /// This snapshot replaced by a fresh capture under the same id and name. Apps that didn't answer during
+    /// the capture keep their old records: their windows are unknown, not gone.
+    public func replaced(by fresh: Layout, unreachable: Set<String>) -> Layout {
+        var result = fresh
+        result.id = id
+        result.name = name
+        let present = Set(fresh.windows.map(\.bundleID))
+        // Their window IDs may be from an earlier boot, which the new session would make look current.
+        result.windows += windows.filter { unreachable.contains($0.bundleID) && !present.contains($0.bundleID) }
+            .map { var r = $0; r.windowID = nil; return r }
+        return result
+    }
+
+    /// The snapshot with this name, ignoring case and surrounding spaces; the newest if several share it.
+    public static func named(_ name: String, in layouts: [Layout]) -> Layout? {
+        let key = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        return layouts.filter { $0.name.trimmingCharacters(in: .whitespacesAndNewlines).caseInsensitiveCompare(key) == .orderedSame }
+            .max { $0.updatedAt < $1.updatedAt }
     }
 
     /// The layout without the windows of the given apps (apps the user told AutoWindow to ignore).

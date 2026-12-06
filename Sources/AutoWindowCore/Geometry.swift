@@ -30,3 +30,14 @@ public enum Geometry {
         r.isNull ? 0 : r.width * r.height
     }
 }
+
+extension Geometry {
+    /// A display-relative frame saved on a display of size `from`, scaled to a display of size `to`
+    /// (same share of the screen). Unchanged when the sizes are equal.
+    public static func scaled(_ relative: CGRect, from: CGSize, to: CGSize) -> CGRect {
+        guard from != to, from.width > 0, from.height > 0 else { return relative }
+        let sx = to.width / from.width, sy = to.height / from.height
+        return CGRect(x: (relative.minX * sx).rounded(), y: (relative.minY * sy).rounded(),
+                      width: (relative.width * sx).rounded(), height: (relative.height * sy).rounded())
+    }
+}

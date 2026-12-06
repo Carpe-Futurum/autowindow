@@ -280,3 +280,82 @@ private let area = CGRect(x: 0, y: 25, width: 1500, height: 900)
     let pairs = Dictionary(uniqueKeysWithValues: Matcher.match(records: records, live: live).map { ($0.0, $0.1.index) })
     #expect(pairs == [0: 0, 1: 1])
 }
+
+// MARK: - Setups across monitors, profiles, replacing by name
+
+@Test func displaysMapByUUIDThenNameAndSize() {
+    let officeLG = DisplaySnapshot(uuid: "C", name: "Studio Display", bounds: CGRect(x: -2560, y: 0, width: 2560, height: 1440), isMain: false)
+    let map = DisplayMatcher.map(saved: [laptop, external], current: [laptop, officeLG])
+    #expect(map["A"]?.uuid == "A")
+    #expect(map["B"]?.uuid == "C") // same name and size, other unit
+}
+
+@Test func missingDisplayGoesToMain() {
+    let map = DisplayMatcher.map(saved: [laptop, external], current: [laptop])
+    #expect(map["B"]?.uuid == "A")
+    #expect(!DisplayMatcher.isExact(saved: [laptop, external], current: [laptop]))
+}
+
+@Test func lidClosedSendsLaptopWindowsToAFreeDisplay() {
+    var ext = external; ext.isMain = true
+    let map = DisplayMatcher.map(saved: [laptop, external], current: [ext])
+    #expect(map["A"]?.uuid == "B")
+    #expect(map["B"]?.uuid == "B")
+}
+
+@Test func scaledKeepsShareOfScreen() {
+    let r = Geometry.scaled(CGRect(x: 1280, y: 0, width: 1280, height: 1440), from: CGSize(width: 2560, height: 1440), to: CGSize(width: 1920, height: 1080))
+    #expect(r == CGRect(x: 960, y: 0, width: 960, height: 1080))
+    #expect(Geometry.scaled(r, from: CGSize(width: 10, height: 10), to: CGSize(width: 10, height: 10)) == r)
+}
+
+@Test func profileFromChromeTitle() {
+    #expect(BrowserProfile.profile(forTitle: "Inbox - Google Chrome – Ian (zein.nl)", appName: "Google Chrome") == "Ian (zein.nl)")
+    #expect(BrowserProfile.profile(forTitle: "A - Google Chrome page - Google Chrome – Our Bot", appName: "Google Chrome") == "Our Bot")
+    #expect(BrowserProfile.profile(forTitle: "Inbox - Google Chrome", appName: "Google Chrome") == nil)
+}
+
+@Test func matcherNeverSwapsBrowserProfiles() {
+    func rec(_ profile: String, _ i: Int) -> WindowRecord {
+        WindowRecord(bundleID: "chrome", appName: "Chrome", title: "t\(i)", index: i, displayUUID: "A",
+                     relativeFrame: .zero, profile: profile)
+    }
+    let records = [rec("Ian (zein.nl)", 0), rec("ian (aimable.ai)", 1)]
+    let live = [LiveWindowInfo(bundleID: "chrome", title: "other", index: 0, profile: "ian (aimable.ai)")]
+    let pairs = Matcher.match(records: records, live: live)
+    #expect(pairs.count == 1)
+    #expect(pairs.first?.1.profile == "ian (aimable.ai)")
+}
+
+@Test func replacingKeepsIdNameAndUnreachableApps() {
+    var old = Layout(signature: "A", name: "Home Setup", displays: [laptop], windows: [
+        WindowRecord(bundleID: "busy", appName: "Busy", title: "b", index: 0, displayUUID: "A", relativeFrame: .zero),
+        WindowRecord(bundleID: "gone", appName: "Gone", title: "g", index: 0, displayUUID: "A", relativeFrame: .zero),
+    ])
+    old.id = "x"
+    var fresh = Layout(signature: "A+B", name: "home setup", displays: [laptop, external], windows: [
+        WindowRecord(bundleID: "new", appName: "New", title: "n", index: 0, displayUUID: "B", relativeFrame: .zero),
+    ])
+    fresh.id = "y"
+    let r = old.replaced(by: fresh, unreachable: ["busy"])
+    #expect(r.id == "x" && r.name == "Home Setup" && r.signature == "A+B")
+    #expect(Set(r.windows.map(\.bundleID)) == ["new", "busy"])
+}
+
+@Test func namedIgnoresCaseAndTakesNewest() {
+    var a = Layout(signature: "A", name: "Home Setup", displays: [], windows: [], updatedAt: Date(timeIntervalSince1970: 1)); a.id = "1"
+    var b = Layout(signature: "A", name: "home setup ", displays: [], windows: [], updatedAt: Date(timeIntervalSince1970: 2)); b.id = "2"
+    #expect(Layout.named("HOME SETUP", in: [a, b])?.id == "2")
+    #expect(Layout.named("Office", in: [a, b]) == nil)
+}
+
+@Test func leftoversPairSameProfileFirst() {
+    func rec(_ profile: String?, _ i: Int) -> WindowRecord {
+        WindowRecord(bundleID: "chrome", appName: "Chrome", title: "", index: i, displayUUID: "A", relativeFrame: .zero, profile: profile)
+    }
+    let live = [LiveWindowInfo(bundleID: "chrome", title: "", index: 0, profile: "A"),
+                LiveWindowInfo(bundleID: "chrome", title: "", index: 1, profile: "B")]
+    let pairs = Matcher.match(records: [rec(nil, 0), rec("A", 1)], live: live)
+    #expect(pairs.count == 2)
+    #expect(pairs.first { $0.1.profile == "A" }?.0 == 0)
+}

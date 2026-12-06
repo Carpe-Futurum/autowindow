@@ -10,7 +10,7 @@ enum MenuTips {
         "⚠︎ macOS Rearranges Your Desktops — Turn Off…":
             "macOS reorders desktops by recent use, so a snapshot can land on the wrong desktop. Opens Desktop & Dock settings, where you can turn that off.",
         "Save Snapshot…":
-            "Save where every open window is, on all monitors and desktops, under a name you choose.",
+            "Save where every open window is, on all monitors and desktops, under a name you choose. Pick an existing name to replace that snapshot.",
         "How AutoWindow Works…":
             "What AutoWindow does, and a checklist of the macOS settings it needs.",
         "Undo Last Restore":
@@ -18,7 +18,11 @@ enum MenuTips {
         "Update to Current Windows…":
             "Replace this snapshot with the windows as they are now, keeping its name. Asks first.",
         "Open Missing Apps When Restoring":
-            "Before restoring a snapshot, open its apps that aren't running, so their windows are placed too.",
+            "Before restoring a snapshot, open its apps that aren't running, and a window for each app or Chrome profile that has none, so they're placed too.",
+        "Offer a Snapshot When Monitors Change":
+            "When you connect monitors a snapshot was saved with, a note under the menu bar offers to restore it. One click, or ignore it.",
+        "Saved With Other Monitors":
+            "Snapshots saved with other monitors. Restoring one fits it onto the monitors you have now: same monitor if it's there, else one alike, positions scaled to the screen.",
         "Ticked apps are never recorded or moved":
             "Tick an app to leave its windows alone: not remembered, not put back, not in new snapshots.",
         "About AutoWindow":

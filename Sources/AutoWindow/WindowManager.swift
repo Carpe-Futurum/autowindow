@@ -34,13 +34,17 @@ enum WindowManager {
     static func records(for entries: [WindowCatalog.Entry], displays: [DisplaySnapshot], spaces: [Spaces.Display]) -> [WindowRecord] {
         let spaceByDisplay = Dictionary(spaces.map { ($0.uuid, $0) }, uniquingKeysWith: { a, _ in a })
         var records: [WindowRecord] = []
+        var skipped: [String] = []
         for entry in entries {
-            guard let display = Geometry.display(for: entry.frame, in: displays) else { continue }
+            guard let display = Geometry.display(for: entry.frame, in: displays) else {
+                skipped.append("\(entry.appName) (off every display)"); continue
+            }
             var spaceIndex: Int?
             if !spaces.isEmpty {
-                if entry.spaces.isEmpty { continue }
+                if entry.spaces.isEmpty { skipped.append("\(entry.appName) (on no desktop)"); continue }
                 if entry.spaces.count == 1, let s = spaceByDisplay[display.uuid] {
-                    guard let i = s.index(of: entry.spaces[0]) else { continue }
+                    // A full-screen window, or one whose frame says one display while macOS keeps it on another's desktop.
+                    guard let i = s.index(of: entry.spaces[0]) else { skipped.append("\(entry.appName) (full screen or between displays)"); continue }
                     spaceIndex = i
                 }
             }
@@ -53,9 +57,11 @@ enum WindowManager {
                 relativeFrame: Geometry.relative(entry.frame, to: display),
                 windowID: entry.id,
                 spaceIndex: spaceIndex,
-                hidden: entry.window.app.isHidden ? true : nil
+                hidden: entry.window.app.isHidden ? true : nil,
+                profile: BrowserProfiles.profile(bundleID: entry.bundleID, title: entry.title)
             ))
         }
+        if !skipped.isEmpty { EventLog.write("capture left out \(skipped.count) windows: \(skipped.joined(separator: ", "))") }
         return records
     }
 
@@ -86,7 +92,7 @@ enum WindowManager {
         let entries = await catalog(onlyBundleID: onlyBundleID).entries
         let desktops = Set(Spaces.displays().flatMap(\.desktops))
         let displays = Dictionary(Displays.current().map { ($0.uuid, $0) }, uniquingKeysWith: { a, _ in a })
-        let live = entries.map { LiveWindowInfo(bundleID: $0.bundleID, title: $0.title, index: $0.index, windowID: $0.id) }
+        let live = entries.map(\.liveInfo)
 
         var moved = 0
         for (liveIndex, record) in Matcher.match(records: records, live: live) {
@@ -99,5 +105,12 @@ enum WindowManager {
             moved += 1
         }
         return moved
+    }
+}
+
+extension WindowCatalog.Entry {
+    var liveInfo: LiveWindowInfo {
+        LiveWindowInfo(bundleID: bundleID, title: title, index: index, windowID: id,
+                       profile: BrowserProfiles.profile(bundleID: bundleID, title: title))
     }
 }
